@@ -1,0 +1,125 @@
+
+services:
+  reverse-proxy:
+    image: nginx:stable
+    container_name: eazy_reverse_proxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infra/nginx/conf.d:/etc/nginx/conf.d
+      - ./infra/nginx/certs:/etc/nginx/certs
+    depends_on:
+      - api
+      - eazy-lander
+      - eazy-academies-web
+      - eazy-silc-web
+    networks:
+      - eazy_net
+
+  api:
+    build: ./services/api
+    container_name: eazy_api
+    restart: unless-stopped
+    env_file:
+      - ./services/api/.env
+    volumes:
+      - ./services/api:/var/www/html
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - eazy_net
+
+  queue-worker:
+    build: ./services/api
+    container_name: eazy_queue_worker
+    restart: unless-stopped
+    command: php artisan queue:work --verbose --tries=3 --timeout=90
+    env_file:
+      - ./services/api/.env
+    volumes:
+      - ./services/api:/var/www/html
+    depends_on:
+      - api
+      - redis
+    networks:
+      - eazy_net
+
+  scheduler:
+    build: ./services/api
+    container_name: eazy_scheduler
+    restart: unless-stopped
+    command: php artisan schedule:work
+    env_file:
+      - ./services/api/.env
+    volumes:
+      - ./services/api:/var/www/html
+    depends_on:
+      - api
+    networks:
+      - eazy_net
+
+  eazy-lander:
+    build: ./services/eazy-lander
+    container_name: eazy_lander
+    restart: unless-stopped
+    env_file:
+      - ./services/eazy-lander/.env
+    networks:
+      - eazy_net
+
+  eazy-academies-web:
+    build: ./services/eazy-academies-web
+    container_name: eazy_academies_web
+    restart: unless-stopped
+    env_file:
+      - ./services/eazy-academies-web/.env
+    networks:
+      - eazy_net
+
+  eazy-silc-web:
+    build: ./services/eazy-silc-web
+    container_name: eazy_silc_web
+    restart: unless-stopped
+    env_file:
+      - ./services/eazy-silc-web/.env
+    networks:
+      - eazy_net
+
+  postgres:
+    image: postgres:16
+    container_name: eazy_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: eazy_user
+      POSTGRES_PASSWORD: eazy_password
+      POSTGRES_DB: eazy_core
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    networks:
+      - eazy_net
+
+  redis:
+    image: redis:7
+    container_name: eazy_redis
+    restart: unless-stopped
+    networks:
+      - eazy_net
+
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: eazy_pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@eazy.local
+      PGADMIN_DEFAULT_PASSWORD: admin123
+    ports:
+      - "5050:80"
+    networks:
+      - eazy_net
+
+networks:
+  eazy_net:
+    driver: bridge
